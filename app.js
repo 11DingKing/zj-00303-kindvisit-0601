@@ -1,6 +1,7 @@
 const express = require("express");
 const cors = require("cors");
 const path = require("path");
+const initData = require("./scripts/initData");
 
 const app = express();
 const PORT = process.env.PORT || 3000;
@@ -37,6 +38,8 @@ app.use((err, req, res, next) => {
     .status(500)
     .json({ code: 500, message: "服务器内部错误", error: err.message });
 });
+
+initData();
 
 app.listen(PORT, () => {
   console.log(`探访关爱服务API服务已启动: http://localhost:${PORT}`);

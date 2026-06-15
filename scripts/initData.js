@@ -446,4 +446,8 @@ function initData() {
   console.log("================================\n");
 }
 
-initData();
+if (require.main === module) {
+  initData();
+}
+
+module.exports = initData;
