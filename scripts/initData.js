@@ -173,6 +173,145 @@ const visitorData = [
   { name: "钱大勇", phone: "13900000010", township: "三墩镇" },
 ];
 
+const providerData = [
+  {
+    name: "西溪街道助餐服务中心",
+    service_type: "助餐",
+    contact_person: "王主任",
+    phone: "13700000001",
+    address: "西溪路123号",
+    township: "西溪街道",
+  },
+  {
+    name: "西溪街道社区卫生服务中心",
+    service_type: "医疗",
+    contact_person: "李医生",
+    phone: "13700000002",
+    address: "文三路456号",
+    township: "西溪街道",
+  },
+  {
+    name: "爱心家政服务公司",
+    service_type: "家政",
+    contact_person: "张经理",
+    phone: "13700000003",
+    address: "莫干山路789号",
+    township: "西溪街道",
+  },
+  {
+    name: "心灵驿站心理咨询中心",
+    service_type: "心理疏导",
+    contact_person: "陈老师",
+    phone: "13700000004",
+    address: "文二路100号",
+    township: "西溪街道",
+  },
+  {
+    name: "米市巷街道助餐点",
+    service_type: "助餐",
+    contact_person: "赵师傅",
+    phone: "13700000005",
+    address: "湖墅南路200号",
+    township: "米市巷街道",
+  },
+  {
+    name: "米市巷街道卫生院",
+    service_type: "医疗",
+    contact_person: "孙院长",
+    phone: "13700000006",
+    address: "潮王路300号",
+    township: "米市巷街道",
+  },
+  {
+    name: "阳光家政服务部",
+    service_type: "家政",
+    contact_person: "周阿姨",
+    phone: "13700000007",
+    address: "大关路400号",
+    township: "米市巷街道",
+  },
+  {
+    name: "湖滨街道助餐服务站",
+    service_type: "助餐",
+    contact_person: "吴主任",
+    phone: "13700000008",
+    address: "延安路500号",
+    township: "湖滨街道",
+  },
+  {
+    name: "上城区第一医院社区门诊部",
+    service_type: "医疗",
+    contact_person: "郑医生",
+    phone: "13700000009",
+    address: "平海路600号",
+    township: "湖滨街道",
+  },
+  {
+    name: "望江街道助餐中心",
+    service_type: "助餐",
+    contact_person: "冯师傅",
+    phone: "13700000010",
+    address: "望江路700号",
+    township: "望江街道",
+  },
+  {
+    name: "朝晖街道社区卫生服务中心",
+    service_type: "医疗",
+    contact_person: "陈医生",
+    phone: "13700000011",
+    address: "朝晖路800号",
+    township: "朝晖街道",
+  },
+  {
+    name: "翠苑街道助餐点",
+    service_type: "助餐",
+    contact_person: "褚师傅",
+    phone: "13700000012",
+    address: "文一路900号",
+    township: "翠苑街道",
+  },
+  {
+    name: "古荡街道家政服务社",
+    service_type: "家政",
+    contact_person: "卫经理",
+    phone: "13700000013",
+    address: "古墩路1000号",
+    township: "古荡街道",
+  },
+  {
+    name: "石桥街道卫生服务中心",
+    service_type: "医疗",
+    contact_person: "蒋医生",
+    phone: "13700000014",
+    address: "石桥路1100号",
+    township: "石桥街道",
+  },
+  {
+    name: "三墩镇助餐服务中心",
+    service_type: "助餐",
+    contact_person: "沈师傅",
+    phone: "13700000015",
+    address: "三墩路1200号",
+    township: "三墩镇",
+  },
+  {
+    name: "三墩镇家政服务公司",
+    service_type: "家政",
+    contact_person: "韩经理",
+    phone: "13700000016",
+    address: "厚仁路1300号",
+    township: "三墩镇",
+  },
+  {
+    name: "大关街道心理咨询站",
+    service_type: "心理疏导",
+    contact_person: "杨老师",
+    phone: "13700000017",
+    address: "大关路1400号",
+    township: "大关街道",
+  },
+];
+
 function initData() {
   console.log("正在初始化数据...");
 
@@ -214,11 +353,34 @@ function initData() {
   transaction2();
   console.log(`已初始化 ${visitorData.length} 位探访员数据`);
 
+  const insertProvider = db.prepare(`
+    INSERT OR IGNORE INTO service_provider (name, service_type, contact_person, phone, address, township, status)
+    VALUES (?, ?, ?, ?, ?, ?, 'active')
+  `);
+
+  const transaction2b = db.transaction(() => {
+    for (const p of providerData) {
+      insertProvider.run(
+        p.name,
+        p.service_type,
+        p.contact_person,
+        p.phone,
+        p.address,
+        p.township,
+      );
+    }
+  });
+  transaction2b();
+  console.log(`已初始化 ${providerData.length} 家服务方数据`);
+
   const allElderly = db
     .prepare("SELECT * FROM elderly WHERE status = 'active'")
     .all();
   const allVisitors = db
     .prepare("SELECT * FROM visitor WHERE status = 'active'")
+    .all();
+  const allProviders = db
+    .prepare("SELECT * FROM service_provider WHERE status = 'active'")
     .all();
 
   const visitorMap = {};
@@ -383,39 +545,183 @@ function initData() {
   const pendingOrders = db
     .prepare("SELECT * FROM service_order WHERE status = 'pending'")
     .all();
-  let completedOrders = 0;
 
-  const updateOrderStmt = db.prepare(`
+  const providerMap = {};
+  for (const p of allProviders) {
+    if (!providerMap[p.township]) {
+      providerMap[p.township] = {};
+    }
+    if (!providerMap[p.township][p.service_type]) {
+      providerMap[p.township][p.service_type] = [];
+    }
+    providerMap[p.township][p.service_type].push(p);
+  }
+
+  function getProviderForOrder(order) {
+    const elder = allElderly.find((e) => e.id === order.elderly_id);
+    if (!elder) return null;
+    const townshipProviders = providerMap[elder.township];
+    if (!townshipProviders) return null;
+    const typeProviders = townshipProviders[order.order_type];
+    if (!typeProviders || typeProviders.length === 0) {
+      if (townshipProviders["其他"] && townshipProviders["其他"].length > 0) {
+        return townshipProviders["其他"][0];
+      }
+      const allTypes = Object.values(townshipProviders).flat();
+      return allTypes[0] || null;
+    }
+    return typeProviders[Math.floor(Math.random() * typeProviders.length)];
+  }
+
+  const orderStatuses = [
+    "assigned",
+    "accepted",
+    "servicing",
+    "service_done",
+    "followup_done",
+    "followup_done",
+    "pending",
+  ];
+
+  const orderAssignStmt = db.prepare(`
     UPDATE service_order SET
-      status = 'done',
-      handler = ?,
-      handle_result = ?,
-      finished_at = datetime('now', 'localtime')
+      provider_id = ?,
+      status = 'assigned',
+      assigned_at = datetime('now', 'localtime', '-' || ? || ' hours'),
+      updated_at = datetime('now', 'localtime')
     WHERE id = ?
   `);
 
-  const handlers = ["社区服务中心", "街道卫生院", "助餐点", "家政服务公司"];
-  const results = [
-    "已安排每周一三五上门送餐",
-    "已预约家庭医生每周上门检查",
-    "已安排保洁员每周上门打扫",
-    "已安排心理咨询师上门服务",
+  const orderAcceptStmt = db.prepare(`
+    UPDATE service_order SET
+      status = 'accepted',
+      accepted_at = datetime(assigned_at, '+' || ? || ' hours'),
+      updated_at = datetime('now', 'localtime')
+    WHERE id = ?
+  `);
+
+  const orderStartServiceStmt = db.prepare(`
+    UPDATE service_order SET
+      status = 'servicing',
+      service_started_at = datetime(accepted_at, '+' || ? || ' hours'),
+      updated_at = datetime('now', 'localtime')
+    WHERE id = ?
+  `);
+
+  const orderFinishServiceStmt = db.prepare(`
+    UPDATE service_order SET
+      status = 'service_done',
+      service_finished_at = datetime(service_started_at, '+' || ? || ' hours'),
+      service_result = ?,
+      handle_result = ?,
+      updated_at = datetime('now', 'localtime')
+    WHERE id = ?
+  `);
+
+  const orderFollowupStmt = db.prepare(`
+    UPDATE service_order SET
+      status = 'followup_done',
+      followup_visitor_id = ?,
+      followup_result = ?,
+      followup_satisfied = 1,
+      followup_at = datetime(service_finished_at, '+' || ? || ' hours'),
+      final_closed_at = datetime(service_finished_at, '+' || ? || ' hours'),
+      finished_at = datetime(service_finished_at, '+' || ? || ' hours'),
+      updated_at = datetime('now', 'localtime')
+    WHERE id = ?
+  `);
+
+  const serviceResults = [
+    "已安排每周一三五上门送餐，老人很满意",
+    "已预约家庭医生每周上门检查血压血糖",
+    "已安排保洁员每周上门打扫卫生",
+    "已安排心理咨询师上门陪聊疏导",
+    "服务已完成，老人表示满意",
+    "已解决老人的困难问题",
+  ];
+
+  const followupResults = [
+    "老人对服务非常满意，感谢社区关怀",
+    "服务质量很好，老人很开心",
+    "回访确认服务到位，老人认可",
+    "老人表示满意，后续会继续使用",
   ];
 
   const transaction5 = db.transaction(() => {
-    for (let i = 0; i < Math.ceil(pendingOrders.length / 2); i++) {
+    for (let i = 0; i < pendingOrders.length; i++) {
       const order = pendingOrders[i];
-      updateOrderStmt.run(
-        handlers[i % handlers.length],
-        results[i % results.length],
+      const targetStatus = orderStatuses[i % orderStatuses.length];
+      const provider = getProviderForOrder(order);
+
+      if (targetStatus === "pending" || !provider) {
+        continue;
+      }
+
+      const elder = allElderly.find((e) => e.id === order.elderly_id);
+      const townshipVisitors =
+        elder && visitorMap[elder.township]
+          ? visitorMap[elder.township]
+          : allVisitors;
+      const followupVisitor =
+        townshipVisitors[Math.floor(Math.random() * townshipVisitors.length)];
+
+      const hoursAfterAssign = Math.floor(Math.random() * 24) + 1;
+      const hoursAfterAccept = Math.floor(Math.random() * 48) + 1;
+      const hoursService = Math.floor(Math.random() * 24) + 2;
+      const hoursAfterService = Math.floor(Math.random() * 48) + 6;
+
+      orderAssignStmt.run(provider.id, hoursAfterAssign, order.id);
+
+      if (targetStatus === "assigned") continue;
+
+      orderAcceptStmt.run(hoursAfterAccept, order.id);
+
+      if (targetStatus === "accepted") continue;
+
+      orderStartServiceStmt.run(
+        hoursAfterAccept + Math.floor(Math.random() * 12) + 1,
         order.id,
       );
-      completedOrders++;
+
+      if (targetStatus === "servicing") continue;
+
+      const result = serviceResults[i % serviceResults.length];
+      orderFinishServiceStmt.run(hoursService, result, result, order.id);
+
+      if (targetStatus === "service_done") continue;
+
+      const followupResult = followupResults[i % followupResults.length];
+      orderFollowupStmt.run(
+        followupVisitor.id,
+        followupResult,
+        hoursAfterService,
+        hoursAfterService,
+        hoursAfterService,
+        order.id,
+      );
     }
   });
   transaction5();
 
-  console.log(`已办结 ${completedOrders} 条服务工单`);
+  const allOrders = db.prepare("SELECT * FROM service_order").all();
+  const doneCount = allOrders.filter(
+    (o) => o.status === "followup_done" || o.status === "done",
+  ).length;
+  const pendingCount = allOrders.filter((o) => o.status === "pending").length;
+  const inProgressCount = allOrders.filter((o) =>
+    ["assigned", "accepted", "servicing"].includes(o.status),
+  ).length;
+  const followupPendingCount = allOrders.filter(
+    (o) => o.status === "service_done",
+  ).length;
+  const returnedCount = allOrders.filter((o) => o.return_count > 0).length;
+
+  console.log(
+    `工单流转模拟完成：待派单${pendingCount}条，办理中${inProgressCount}条，待回访${followupPendingCount}条，已办结${doneCount}条`,
+  );
+  if (returnedCount > 0) {
+    console.log(`其中被打回重办 ${returnedCount} 条`);
+  }
 
   const { checkOverdueTasks } = require("../routes/visitTask");
   const overdueCount = checkOverdueTasks();
@@ -433,6 +739,9 @@ function initData() {
   const totalVisitors = db
     .prepare("SELECT COUNT(*) as count FROM visitor")
     .get().count;
+  const totalProviders = db
+    .prepare("SELECT COUNT(*) as count FROM service_provider")
+    .get().count;
   const totalAlerts = db
     .prepare("SELECT COUNT(*) as count FROM alert")
     .get().count;
@@ -440,6 +749,7 @@ function initData() {
   console.log("\n======== 数据初始化完成 ========");
   console.log(`  老人总数: ${totalElderly}`);
   console.log(`  探访员总数: ${totalVisitors}`);
+  console.log(`  服务方总数: ${totalProviders}`);
   console.log(`  探访任务总数: ${totalTasks}`);
   console.log(`  服务工单总数: ${totalOrders}`);
   console.log(`  预警记录总数: ${totalAlerts}`);

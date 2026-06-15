@@ -77,6 +77,108 @@ router.get("/:id", (req, res) => {
   res.json({ code: 200, data: elderly });
 });
 
+router.get("/:id/service-records", (req, res) => {
+  const elderly = db
+    .prepare("SELECT * FROM elderly WHERE id = ?")
+    .get(req.params.id);
+  if (!elderly) {
+    return res.status(404).json({ code: 404, message: "老人信息不存在" });
+  }
+
+  const { page = 1, pageSize = 20, status, order_type } = req.query;
+  const offset = (page - 1) * pageSize;
+
+  let where = ["so.elderly_id = ?"];
+  let params = [req.params.id];
+
+  if (status) {
+    where.push("so.status = ?");
+    params.push(status);
+  }
+  if (order_type) {
+    where.push("so.order_type = ?");
+    params.push(order_type);
+  }
+
+  const whereSql = where.join(" AND ");
+
+  const total = db
+    .prepare(`SELECT COUNT(*) as count FROM service_order so WHERE ${whereSql}`)
+    .get(...params).count;
+
+  const orders = db
+    .prepare(
+      `
+    SELECT so.*, sp.name as provider_name, sp.service_type as provider_type,
+           sp.phone as provider_phone, sp.contact_person as provider_contact,
+           v.name as visitor_name, v.phone as visitor_phone,
+           fv.name as followup_visitor_name
+    FROM service_order so
+    LEFT JOIN service_provider sp ON so.provider_id = sp.id
+    LEFT JOIN visitor v ON so.visitor_id = v.id
+    LEFT JOIN visitor fv ON so.followup_visitor_id = fv.id
+    WHERE ${whereSql}
+    ORDER BY so.created_at DESC
+    LIMIT ? OFFSET ?
+  `,
+    )
+    .all(...params, Number(pageSize), offset);
+
+  const { ORDER_STATUS_MAP } = require("./serviceOrder");
+  const result = orders.map((item) => ({
+    ...item,
+    status_text: ORDER_STATUS_MAP[item.status] || item.status,
+  }));
+
+  const stats = db
+    .prepare(
+      `
+    SELECT 
+      COUNT(*) as total_count,
+      SUM(CASE WHEN status IN ('followup_done', 'done') THEN 1 ELSE 0 END) as done_count,
+      SUM(CASE WHEN status = 'service_done' THEN 1 ELSE 0 END) as pending_followup_count,
+      SUM(CASE WHEN status = 'returned' THEN 1 ELSE 0 END) as returned_count,
+      SUM(CASE WHEN status IN ('pending', 'assigned', 'accepted', 'servicing', 'processing') THEN 1 ELSE 0 END) as in_progress_count,
+      SUM(CASE WHEN return_count > 0 THEN 1 ELSE 0 END) as has_return_count
+    FROM service_order
+    WHERE elderly_id = ?
+  `,
+    )
+    .get(req.params.id);
+
+  const typeStats = db
+    .prepare(
+      `
+    SELECT order_type, COUNT(*) as count
+    FROM service_order
+    WHERE elderly_id = ?
+    GROUP BY order_type
+    ORDER BY count DESC
+  `,
+    )
+    .all(req.params.id);
+
+  res.json({
+    code: 200,
+    data: {
+      elderly_info: elderly,
+      list: result,
+      total,
+      page: Number(page),
+      pageSize: Number(pageSize),
+      summary: {
+        total: stats.total_count || 0,
+        done: stats.done_count || 0,
+        pending_followup: stats.pending_followup_count || 0,
+        returned: stats.returned_count || 0,
+        in_progress: stats.in_progress_count || 0,
+        has_return: stats.has_return_count || 0,
+      },
+      type_stats: typeStats,
+    },
+  });
+});
+
 router.post("/", (req, res) => {
   const {
     name,

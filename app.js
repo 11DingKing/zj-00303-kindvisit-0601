@@ -13,12 +13,13 @@ app.use(express.urlencoded({ extended: true }));
 app.get("/", (req, res) => {
   res.json({
     name: "探访关爱服务管理系统API",
-    version: "1.0.0",
+    version: "2.0.0",
     endpoints: {
       elderly: "/api/elderly",
       visitor: "/api/visitor",
       "visit-task": "/api/visit-task",
       "service-order": "/api/service-order",
+      "service-provider": "/api/service-provider",
       alert: "/api/alert",
       statistics: "/api/statistics",
     },
@@ -29,6 +30,7 @@ app.use("/api/elderly", require("./routes/elderly"));
 app.use("/api/visitor", require("./routes/visitor"));
 app.use("/api/visit-task", require("./routes/visitTask"));
 app.use("/api/service-order", require("./routes/serviceOrder"));
+app.use("/api/service-provider", require("./routes/serviceProvider"));
 app.use("/api/alert", require("./routes/alert"));
 app.use("/api/statistics", require("./routes/statistics"));
 
