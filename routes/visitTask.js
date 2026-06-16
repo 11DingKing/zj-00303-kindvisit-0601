@@ -50,10 +50,16 @@ function generateTasksForElderly(elderlyId, startDate = null) {
     if (!exist) {
       db.prepare(
         `
-        INSERT INTO visit_task (elderly_id, category, visit_frequency, plan_visit_date, status)
-        VALUES (?, ?, ?, ?, 'pending')
+        INSERT INTO visit_task (elderly_id, category, visit_frequency, plan_visit_date, status, consecutive_missed)
+        VALUES (?, ?, ?, ?, 'pending', ?)
       `,
-      ).run(elderlyId, elderly.category, elderly.visit_frequency, planDate);
+      ).run(
+        elderlyId,
+        elderly.category,
+        elderly.visit_frequency,
+        planDate,
+        elderly.consecutive_missed || 0,
+      );
       count++;
     }
   }
@@ -334,70 +340,94 @@ router.post("/:id/visit", (req, res) => {
 
   const actualDate = actual_visit_date || dayjs().format("YYYY-MM-DD");
   const missed = visit_result === "未见到";
-  const newMissedCount = missed ? task.consecutive_missed + 1 : 0;
   const newStatus = need_referral ? "referral" : "visited";
 
-  db.prepare(
-    `
-    UPDATE visit_task SET
-      status = ?,
-      visit_result = ?,
-      actual_visit_date = ?,
-      recent_situation = ?,
-      difficulties = ?,
-      need_referral = ?,
-      referral_type = ?,
-      consecutive_missed = ?,
-      updated_at = datetime('now', 'localtime')
-    WHERE id = ?
-  `,
-  ).run(
-    newStatus,
-    visit_result,
-    actualDate,
-    recent_situation || null,
-    difficulties || null,
-    need_referral ? 1 : 0,
-    referral_type || null,
-    newMissedCount,
-    req.params.id,
-  );
+  const elderly = db
+    .prepare("SELECT * FROM elderly WHERE id = ?")
+    .get(task.elderly_id);
 
-  if (need_referral) {
+  const newMissedCount = missed ? (elderly.consecutive_missed || 0) + 1 : 0;
+
+  const transaction = db.transaction(() => {
     db.prepare(
       `
-      INSERT INTO service_order (task_id, elderly_id, visitor_id, order_type, description, status)
-      VALUES (?, ?, ?, ?, ?, 'pending')
+      UPDATE visit_task SET
+        status = ?,
+        visit_result = ?,
+        actual_visit_date = ?,
+        recent_situation = ?,
+        difficulties = ?,
+        need_referral = ?,
+        referral_type = ?,
+        consecutive_missed = ?,
+        updated_at = datetime('now', 'localtime')
+      WHERE id = ?
     `,
     ).run(
-      task.id,
-      task.elderly_id,
-      task.visitor_id,
-      referral_type,
-      difficulties || "探访发现需转介服务",
+      newStatus,
+      visit_result,
+      actualDate,
+      recent_situation || null,
+      difficulties || null,
+      need_referral ? 1 : 0,
+      referral_type || null,
+      newMissedCount,
+      req.params.id,
     );
-  }
 
-  if (newMissedCount >= 2) {
-    const elderly = db
-      .prepare("SELECT name, township FROM elderly WHERE id = ?")
-      .get(task.elderly_id);
     db.prepare(
       `
-      INSERT INTO alert (task_id, elderly_id, alert_type, alert_level, content)
-      VALUES (?, ?, 'missed_twice', 'danger', ?)
+      UPDATE elderly SET
+        consecutive_missed = ?,
+        updated_at = datetime('now', 'localtime')
+      WHERE id = ?
     `,
-    ).run(
-      task.id,
-      task.elderly_id,
-      `${elderly ? elderly.name : "老人"}连续${newMissedCount}次未探访到，请乡镇${elderly ? elderly.township : ""}及时关注核实`,
-    );
-  }
+    ).run(newMissedCount, task.elderly_id);
+
+    db.prepare(
+      `
+      UPDATE visit_task SET
+        consecutive_missed = ?,
+        updated_at = datetime('now', 'localtime')
+      WHERE elderly_id = ? AND status NOT IN ('done', 'visited', 'referral')
+    `,
+    ).run(newMissedCount, task.elderly_id);
+
+    if (need_referral) {
+      db.prepare(
+        `
+        INSERT INTO service_order (task_id, elderly_id, visitor_id, order_type, description, status)
+        VALUES (?, ?, ?, ?, ?, 'pending')
+      `,
+      ).run(
+        task.id,
+        task.elderly_id,
+        task.visitor_id,
+        referral_type,
+        difficulties || "探访发现需转介服务",
+      );
+    }
+
+    if (newMissedCount === 2) {
+      db.prepare(
+        `
+        INSERT INTO alert (task_id, elderly_id, alert_type, alert_level, content)
+        VALUES (?, ?, 'missed_twice', 'danger', ?)
+      `,
+      ).run(
+        task.id,
+        task.elderly_id,
+        `${elderly.name || "老人"}连续${newMissedCount}次未探访到，请乡镇${elderly.township || ""}及时关注核实`,
+      );
+    }
+  });
+
+  transaction();
 
   const updated = db
     .prepare(
       `
-    SELECT vt.*, e.name as elderly_name
+    SELECT vt.*, e.name as elderly_name, e.consecutive_missed as elderly_consecutive_missed
     FROM visit_task vt
     LEFT JOIN elderly e ON vt.elderly_id = e.id
     WHERE vt.id = ?
@@ -411,7 +441,7 @@ router.post("/:id/visit", (req, res) => {
     code: 200,
     data: updated,
     message: "探访记录已提交",
-    alert: newMissedCount >= 2 ? "已触发连续未探访预警" : null,
+    alert: newMissedCount === 2 ? "已触发连续未探访预警" : null,
   });
 });
 

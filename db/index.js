@@ -23,6 +23,7 @@ function initTables() {
       category TEXT NOT NULL,
       visit_frequency TEXT NOT NULL,
       status TEXT DEFAULT 'active',
+      consecutive_missed INTEGER DEFAULT 0,
       created_at TEXT DEFAULT (datetime('now', 'localtime')),
       updated_at TEXT DEFAULT (datetime('now', 'localtime'))
     );
@@ -215,6 +216,13 @@ function addMissingColumns() {
   if (!alertColumns.includes("order_id")) {
     db.exec(`
       ALTER TABLE alert ADD COLUMN order_id INTEGER REFERENCES service_order(id);
+    `);
+  }
+
+  const elderlyColumns = db.pragma("table_info(elderly)").map((c) => c.name);
+  if (!elderlyColumns.includes("consecutive_missed")) {
+    db.exec(`
+      ALTER TABLE elderly ADD COLUMN consecutive_missed INTEGER DEFAULT 0;
     `);
   }
 }
